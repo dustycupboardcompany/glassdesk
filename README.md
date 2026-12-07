@@ -2,11 +2,11 @@
 
 A Windows remote-desktop host with a browser viewer. Rust handles pairing and serves the viewer; FFmpeg captures the desktop and uses NVIDIA NVENC to encode it. No client installation is required. WebSocket is the default; WebRTC is an experimental video transport.
 
-![GlassDesk viewer playing its synthetic demo with live WebRTC stats](docs/media/live.png)
+![GlassDesk viewer playing an animated orbital scene with live WebRTC stats](docs/media/live.png)
 
-**[Watch the 9-second walkthrough](https://github.com/dustycupboardcompany/glassdesk/blob/main/docs/media/glassdesk-walkthrough.mp4)** · [Direct MP4](https://raw.githubusercontent.com/dustycupboardcompany/glassdesk/main/docs/media/glassdesk-walkthrough.mp4)
+**[Watch the 10-second walkthrough](https://github.com/dustycupboardcompany/glassdesk/blob/main/docs/media/glassdesk-walkthrough.mp4)** · [Direct MP4](https://raw.githubusercontent.com/dustycupboardcompany/glassdesk/main/docs/media/glassdesk-walkthrough.mp4)
 
-The screenshots and walkthrough use the built-in test pattern, not a real desktop. Start with the demo to try pairing, playback, and zoom without sharing your screen.
+The screenshots and walkthrough stream an illustrated orbital scene, not a real desktop. The built-in demo below uses a test pattern to try pairing, playback, and zoom without sharing your screen.
 
 ## Quick start on Windows
 
