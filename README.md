@@ -2,11 +2,11 @@
 
 A Windows remote-desktop host with a browser viewer. Rust handles pairing and serves the viewer; FFmpeg captures the desktop and uses NVIDIA NVENC to encode it. No client installation is required. WebSocket is the default; WebRTC is an experimental video transport.
 
-![GlassDesk viewer playing an animated orbital scene with live WebRTC stats](docs/media/live.png)
+![GlassDesk viewer showing a Windows desktop with File Explorer, Chrome, and the taskbar with live WebRTC stats](docs/media/live.png)
 
 **[Watch the 10-second walkthrough](https://github.com/dustycupboardcompany/glassdesk/blob/main/docs/media/glassdesk-walkthrough.mp4)** · [Direct MP4](https://raw.githubusercontent.com/dustycupboardcompany/glassdesk/main/docs/media/glassdesk-walkthrough.mp4)
 
-The screenshots and walkthrough stream an illustrated orbital scene, not a real desktop. The built-in demo below uses a test pattern to try pairing, playback, and zoom without sharing your screen.
+The screenshots and walkthrough show real Windows 11 File Explorer and Chrome windows staged on a clean desktop with a simplified taskbar. The files and browser content are for the demo; no personal desktop or browser profile is shown. The built-in demo below uses a test pattern instead.
 
 ## Quick start on Windows
 
@@ -36,7 +36,7 @@ cargo run --release --locked -- --control   # allow opted-in mouse and keyboard 
 3. Use **+ / −** to zoom. **1:1** means one CSS pixel per video pixel, and zoom can go to **2:1**. Open **Navigate** after zooming: tap the map to jump, drag its view box to pan, or drag the lower handle to adjust the viewing-window height. Under **More**, use **Fit**, **Full screen**, or **Icon legend**.
 4. Use **Power → Disconnect** to end the browser session. **Ctrl+C** in the host terminal stops sharing entirely.
 
-<img src="docs/media/mobile-navigation.png" alt="Portrait browser viewer with the synthetic stream zoomed in and its navigation map visible" width="340">
+<img src="docs/media/mobile-navigation.png" alt="Portrait browser viewer zoomed into the Windows workspace with its navigation map visible" width="340">
 
 ## Private network setup
 
