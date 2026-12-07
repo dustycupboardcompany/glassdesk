@@ -5,6 +5,7 @@ use subtle::ConstantTimeEq;
 use tokio::{io::{AsyncRead,AsyncReadExt}, process::Command, time::timeout};
 
 mod pairing;
+mod rtc;
 const UI:&str=include_str!("../web/index.html");
 type AnyError=Box<dyn std::error::Error+Send+Sync>;
 
@@ -76,8 +77,10 @@ async fn stream(State(app):State<App>,h:HeaderMap,ws:WebSocketUpgrade)->Response
  let lease=Busy(app.busy.clone());
  let quality=if app.demo{Quality::Standard}else if has("glassdesk.original"){Quality::Original}else if has("glassdesk.wide"){Quality::Wide}else{Quality::Standard};
  let mobile=h.get("user-agent").and_then(|x|x.to_str().ok()).is_some_and(|ua|["iPhone","iPad","Android","Mobile/"].iter().any(|x|ua.contains(x)));
- ws.protocols(["glassdesk.v1"]).max_message_size(1024).max_frame_size(1024).write_buffer_size(0).max_write_buffer_size(16*1024*1024)
-  .on_upgrade(move|sock|async move{let _lease=lease;if let Err(e)=session(sock,app,mobile,quality,remember,origin).await{eprintln!("GlassDesk stream error: {e}");}})
+ let rtc=has("glassdesk.rtc");
+ let msg_limit=if rtc{24*1024}else{1024};
+ ws.protocols(["glassdesk.v1"]).max_message_size(msg_limit).max_frame_size(msg_limit).write_buffer_size(0).max_write_buffer_size(16*1024*1024)
+  .on_upgrade(move|sock|async move{let _lease=lease;let result=if rtc{rtc::session(sock,app,mobile,quality,remember,origin).await}else{session(sock,app,mobile,quality,remember,origin).await};if let Err(e)=result{eprintln!("GlassDesk stream error: {e}");}})
 }
 
 fn capture_box(app:&App)->(i32,i32,i32,i32){
@@ -91,7 +94,7 @@ impl Quality{
   if self==Self::Standard&&mobile{30}else{app.fps}
  }
 }
-fn make_encoder(app:&App,mobile:bool,quality:Quality)->Command{
+fn make_encoder(app:&App,mobile:bool,quality:Quality,rtp_port:Option<u16>)->Command{
  let fps=quality.fps(app,mobile);
  let native=quality==Quality::Original;
  let bitrate=match quality{Quality::Original=>"10M",Quality::Wide=>"8M",Quality::Standard if mobile=>"2500k",Quality::Standard=>"10M"};
@@ -114,10 +117,16 @@ fn make_encoder(app:&App,mobile:bool,quality:Quality)->Command{
    c.args(["-f","lavfi","-i",&filter,"-c:v",if native{"hevc_nvenc"}else{"h264_nvenc"},"-preset","p2","-tune","ull","-rc","cbr","-zerolatency","1","-rc-lookahead","0","-forced-idr","1"]);
    if native{c.args(["-profile:v","main","-tag:v","hvc1","-color_range","tv","-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709"]);}
  }
- c.args(["-an","-fps_mode","cfr","-r",&fps.to_string(),"-bf","0","-g",&(fps/2).to_string(),"-b:v",bitrate,"-maxrate",bitrate,"-bufsize",if mobile{"500k"}else{"1M"},"-movflags","empty_moov+default_base_moof","-frag_duration",if quality!=Quality::Standard{"16667"}else if mobile{"66667"}else{"33333"},"-flush_packets","1","-f","mp4","pipe:1"]);c
+ if rtp_port.is_some() && !native {c.args(["-profile:v","baseline"]);}
+ c.args(["-an","-fps_mode","cfr","-r",&fps.to_string(),"-bf","0","-g",&(fps/2).to_string(),"-b:v",bitrate,"-maxrate",bitrate,"-bufsize",if mobile{"500k"}else{"1M"}]);
+ if let Some(port)=rtp_port {
+  c.args(["-bsf:v",if native {"hevc_mp4toannexb"}else{"h264_mp4toannexb"},"-rtpflags","skip_rtcp","-flush_packets","1","-f","rtp",&format!("rtp://127.0.0.1:{port}?pkt_size=1120")]);
+  return c;
+ }
+ c.args(["-movflags","empty_moov+default_base_moof","-frag_duration",if quality!=Quality::Standard{"16667"}else if mobile{"66667"}else{"33333"},"-flush_packets","1","-f","mp4","pipe:1"]);c
 }
 async fn session(mut sock:WebSocket,app:App,mobile:bool,quality:Quality,remember:bool,origin:String)->Result<(),AnyError>{
- let mut child=match make_encoder(&app,mobile,quality).spawn(){Ok(c)=>c,Err(_)=>{let _=sock.send(Message::Text("Could not launch FFmpeg. Check the host terminal.".into())).await;return Ok(())}};
+ let mut child=match make_encoder(&app,mobile,quality,None).spawn(){Ok(c)=>c,Err(_)=>{let _=sock.send(Message::Text("Could not launch FFmpeg. Check the host terminal.".into())).await;return Ok(())}};
  let mut src=child.stdout.take().ok_or("No encoder output")?;
  let (tx,mut rx)=tokio::sync::mpsc::channel(3);
  let reader=tokio::spawn(async move{while let Ok(box_bytes)=read_box(&mut src).await{if tx.send(box_bytes).await.is_err(){break;}}});

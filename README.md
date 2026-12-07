@@ -1,6 +1,6 @@
 # GlassDesk
 
-A small Windows remote-desktop host with a browser viewer. Rust serves the interface and handles pairing; FFmpeg captures the desktop and encodes it with NVIDIA NVENC. The viewer plays fragmented MP4 over WebSocket. No client installation is required.
+A small Windows remote-desktop host with a browser viewer. Rust serves the interface and handles pairing; FFmpeg captures the desktop and encodes it with NVIDIA NVENC. The viewer plays fragmented MP4 over WebSocket by default, with experimental WebRTC for video. No client installation is required.
 
 - Native-resolution HEVC where supported, with H.264 modes for compatibility.
 - Mouse and keyboard control is optional. On touchscreens, swipe to move the pointer, tap to click, or turn on click-and-drag. The right-click button applies to the next tap.
@@ -27,11 +27,23 @@ The host binds to loopback only. For remote access, use a trusted private tunnel
 
 To enable **Remember this browser**, set **GLASSDESK_PAIRINGS** to a private directory writable by the host user. A remembered browser stays paired for that origin until revoked. Protect the session key, paired browsers, and the pairing directory. The viewer has a **Forget this browser** action to revoke its credential.
 
+## Experimental WebRTC
+
+In the power menu, choose **Transport → WebRTC (experimental)**, then connect. WebRTC sends video directly over UDP; the authenticated WebSocket still handles setup and input. The same desktop capture and hardware encoder are used in both modes.
+
+For a private remote connection, set the viewer origin to the exact numeric IPv4 address assigned to the host's LAN or Tailscale interface, using HTTPS on the LAN. The browser must reach the host directly over UDP port **8896** (override with **GLASSDESK_RTC_PORT**). No public STUN/TURN service or relay is configured. Use WebSocket if UDP is unavailable or the viewer uses a hostname. Keep both transports on trusted private networks.
+
+Native (HEVC) requires browser support for H.265 **over WebRTC**, which can differ from MP4 playback support. Try Wide HD (H.264) or switch back to WebSocket if your browser cannot play HEVC over WebRTC.
+
 ## Test
 
     cargo test --locked
     npm ci --prefix qa
     node qa/touch-modes.cjs
+    cargo build --release --locked
+    node qa/webrtc.cjs
+
+The WebRTC test compares both transports in Chrome using a loopback-only synthetic H.264 video (FFmpeg with libx264). It does not capture the desktop or enable control.
 
 The optional **node qa/css-two-times-zoom.cjs** test uses local Windows desktop capture and needs Chrome, FFmpeg, and NVENC. It checks the viewer's zoom geometry without saving the display.
 
