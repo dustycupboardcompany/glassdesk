@@ -1,50 +1,61 @@
 # GlassDesk
 
-A small Windows remote-desktop host with a browser viewer. Rust serves the interface and handles pairing; FFmpeg captures the desktop and encodes it with NVIDIA NVENC. The viewer plays fragmented MP4 over WebSocket by default, with experimental WebRTC for video. No client installation is required.
+A Windows remote-desktop host with a browser viewer. Rust handles pairing and serves the viewer; FFmpeg captures the desktop and uses NVIDIA NVENC to encode it. No client installation is required. WebSocket is the default; WebRTC is an experimental video transport.
 
-- Native-resolution HEVC where supported, with H.264 modes for compatibility.
-- Mouse and keyboard control is optional. On touchscreens, swipe to move the pointer, tap to click, or turn on click-and-drag. The right-click button applies to the next tap.
-- Zoom through 1:1 to 2:1 in CSS pixels, with a navigation map for panning.
-- One connected viewer at a time.
+![GlassDesk viewer playing its synthetic demo with live WebRTC stats](docs/media/live.png)
 
-## Run locally on Windows
+**[Watch the 9-second walkthrough](https://github.com/dustycupboardcompany/glassdesk/blob/main/docs/media/glassdesk-walkthrough.mp4)** · [Direct MP4](https://raw.githubusercontent.com/dustycupboardcompany/glassdesk/main/docs/media/glassdesk-walkthrough.mp4)
 
-Install a current stable Rust toolchain and put a current FFmpeg build on PATH. Desktop capture needs a build with the **ddagrab** filter and the **h264_nvenc** and **hevc_nvenc** encoders, plus a compatible NVIDIA GPU and driver. You can set **GLASSDESK_FFMPEG** to override the executable path.
+The screenshots and walkthrough use the built-in test pattern, not a real desktop. Start with the demo to try pairing, playback, and zoom without sharing your screen.
 
-    cargo run --release --locked
+## Quick start on Windows
 
-Open **http://127.0.0.1:8878/** in your browser. Open the power menu, paste the session key printed in the host terminal, and connect. The host starts view-only; run with **--control** after the **--** to permit input, then enable Control in the viewer. Ctrl+C in the host terminal stops sharing. A restart rotates the session key.
+1. Install a stable Rust toolchain. Put FFmpeg with the `libx264` encoder on PATH, or set `GLASSDESK_FFMPEG` to its executable path.
+2. Run this from the repository:
 
-To try a synthetic video pattern without sharing your desktop, use:
+   ```powershell
+   cargo run --release --locked -- --demo
+   ```
 
-    cargo run --release --locked -- --demo
+3. Open **http://127.0.0.1:8878/**. In the **Power** menu, enter the session key printed in the host terminal and choose **Connect**. The moving test pattern and a **LIVE** status confirm playback. Keep the key private. A restart rotates it.
+4. To try WebRTC, disconnect, choose **Power → Transport → WebRTC (experimental)**, then reconnect. Use **WebSocket (default)** if WebRTC cannot connect.
 
-Demo mode needs FFmpeg with **libx264**, not NVENC, and always blocks remote input. Run with **--help** for the other flags.
+![Power menu with an empty session-key field and WebRTC selected](docs/media/connection.png)
 
-## Private network use
+## Share your desktop
 
-The host binds to loopback only. For remote access, use a trusted private tunnel or private HTTPS reverse proxy. Configure the viewer's exact origin via **--origin=https://your-private-host** (include the port if non-default), and have the proxy forward WebSocket upgrades. Do not expose this prototype to the public internet or use Tailscale Funnel. A public GitHub repository does not publish your running desktop.
+Desktop capture requires an NVIDIA GPU and driver and an FFmpeg build with **ddagrab**, **h264_nvenc**, and **hevc_nvenc**. Demo mode needs none of those GPU features and always blocks remote input.
 
-To enable **Remember this browser**, set **GLASSDESK_PAIRINGS** to a private directory writable by the host user. A remembered browser stays paired for that origin until revoked. Protect the session key, paired browsers, and the pairing directory. The viewer has a **Forget this browser** action to revoke its credential.
+```powershell
+cargo run --release --locked                 # view only
+cargo run --release --locked -- --control   # allow opted-in mouse and keyboard input
+```
 
-## Experimental WebRTC
+1. Pair from the browser as above. GlassDesk accepts one connected viewer at a time.
+2. If the host allows input, choose **Control** in the viewer. On touchscreens, swipe to move the pointer and tap to click. Toggle **Click and drag** to drag with the left button held, or arm **Right click** for the next tap.
+3. Use **+ / −** to zoom. **1:1** means one CSS pixel per video pixel, and zoom can go to **2:1**. Open **Navigate** after zooming: tap the map to jump, drag its view box to pan, or drag the lower handle to adjust the viewing-window height. Under **More**, use **Fit**, **Full screen**, or **Icon legend**.
+4. Use **Power → Disconnect** to end the browser session. **Ctrl+C** in the host terminal stops sharing entirely.
 
-In the power menu, choose **Transport → WebRTC (experimental)**, then connect. WebRTC sends video directly over UDP; the authenticated WebSocket still handles setup and input. The same desktop capture and hardware encoder are used in both modes.
+<img src="docs/media/mobile-navigation.png" alt="Portrait browser viewer with the synthetic stream zoomed in and its navigation map visible" width="340">
 
-For a private remote connection, set the viewer origin to the exact numeric IPv4 address assigned to the host's LAN or Tailscale interface, using HTTPS on the LAN. The browser must reach the host directly over UDP port **8896** (override with **GLASSDESK_RTC_PORT**). No public STUN/TURN service or relay is configured. Use WebSocket if UDP is unavailable or the viewer uses a hostname. Keep both transports on trusted private networks.
+## Private network setup
 
-Native (HEVC) requires browser support for H.265 **over WebRTC**, which can differ from MP4 playback support. Try Wide HD (H.264) or switch back to WebSocket if your browser cannot play HEVC over WebRTC.
+The HTTP and WebSocket listener binds to loopback. To reach it from another device, use a trusted private tunnel or private HTTPS reverse proxy that forwards WebSocket upgrades. Pass the exact browser origin using `--origin=https://your-private-host` (including a non-default port). **Do not expose this prototype to the public internet or use Tailscale Funnel.**
 
-## Test
+For WebRTC, use the host's exact numeric private IPv4 address in the viewer URL. Use HTTPS on the LAN; the browser must also reach that host address directly on UDP **8896**, or the port set in `GLASSDESK_RTC_PORT`. There is no public STUN/TURN service or relay. WebSocket remains available when you use a hostname or cannot reach UDP. If **Native (HEVC)** does not play, try **Wide HD (H.264)**, **Compatibility**, or the default transport. WebRTC and MP4 playback can support different codecs in the same browser.
 
-    cargo test --locked
-    npm ci --prefix qa
-    node qa/touch-modes.cjs
-    cargo build --release --locked
-    node qa/webrtc.cjs
+To allow **Remember this browser**, set `GLASSDESK_PAIRINGS` to a private directory writable by the host user. A remembered browser stays paired for that origin until you revoke it via **Power → Forget this browser**. Protect the session key and pairing directory.
 
-The WebRTC test compares both transports in Chrome using a loopback-only synthetic H.264 video (FFmpeg with libx264). It does not capture the desktop or enable control.
+## Tests and limits
 
-The optional **node qa/css-two-times-zoom.cjs** test uses local Windows desktop capture and needs Chrome, FFmpeg, and NVENC. It checks the viewer's zoom geometry without saving the display.
+```powershell
+cargo test --locked
+npm ci --prefix qa
+node qa/touch-modes.cjs
+cargo build --release --locked
+node qa/webrtc.cjs
+```
 
-GlassDesk is an experimental, interactive-session tool. It does not provide audio, clipboard sync, multi-monitor selection, or access to the Windows lock screen or secure desktop. Browser support depends on the supported codecs, and latency varies by connection and client.
+The WebRTC test checks both transports in Chrome using the loopback-only H.264 demo. The optional `node qa/css-two-times-zoom.cjs` checks zoom geometry using live Windows capture and requires Chrome, FFmpeg, and NVENC. Run that test only on a host where you intend to capture the desktop.
+
+This is an experimental tool for an active Windows desktop session. It does not provide audio, clipboard sync, multi-monitor selection, or access to the Windows lock screen or secure desktop.
